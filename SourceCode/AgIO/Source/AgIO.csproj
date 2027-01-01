@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishDir>..\..\..\AgOpenGPS\</PublishDir>
     <ApplicationIcon>AgIO_ico.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
@@ -26,11 +27,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Phidget22.NET" Version="1.24.20260127" />
     <PackageReference Include="System.Memory" Version="4.6.0" />
     <PackageReference Include="System.Resources.Extensions" Version="9.0.0" />
+    <PackageReference Include="Tinkerforge" Version="2.1.33" />
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Shared\NavigationUsbDiscovery.cs" Link="Hardware\NavigationUsbDiscovery.cs" />
     <Compile Update="Forms\Controls.Designer.cs">
       <DependentUpon>FormLoop.cs</DependentUpon>
     </Compile>

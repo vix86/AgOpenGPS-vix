@@ -93,6 +93,11 @@ namespace AgOpenGPS
         //Timer triggers at 125 msec
         private void tmrWatchdog_tick(object sender, EventArgs e)
         {
+            if (brickImuWatch.ElapsedMilliseconds >= 1000)
+                ReleaseBrickImu();
+
+            btnAutoSteerConfig.Text = $"{FormSteer.FormatYawRate(setAngVel)}\r\n{FormSteer.FormatYawRate(actAngVel)}";
+
             if (sentenceCounter == 19)
             {
                 Log.EventWriter("No GPS Warning - Lost GPS");
@@ -102,8 +107,7 @@ namespace AgOpenGPS
             if (++sentenceCounter > 20)
             {
                 ShowNoGPSWarning();
-                //make sure settings and others can't be openend, the program is in standby
-                toolStripDropDownButton1.Enabled = false;
+                //Settings remain available while navigation is in standby.
                 toolStripDropDownButton4.Enabled = false;
                 btnJobMenu.Enabled = false;
                 return;
@@ -111,8 +115,6 @@ namespace AgOpenGPS
             else
             {
                 //turn on buttons when GPS is active and initialized (or SIM is enabled and initialized)
-                //Settings and Special Functions can be enabled when GPS is active
-                toolStripDropDownButton1.Enabled = true;
                 toolStripDropDownButton4.Enabled = true;
                 //Job/Field button only enabled when GPS position is initialized to prevent opening FormJob with SIM coords while GNSS is still initializing
                 btnJobMenu.Enabled = isGPSPositionInitialized;
@@ -375,8 +377,6 @@ namespace AgOpenGPS
                 oneSecondCounter++;
                 makeUTurnCounter++;
 
-                btnAutoSteerConfig.Text = SetSteerAngle + "\r\n" + ActualSteerAngle;
-
                 secondsSinceStart = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
             }
 
@@ -421,7 +421,7 @@ namespace AgOpenGPS
             webcamToolStrip.Text = gStr.gsWebCam;
             offsetFixToolStrip.Text = gStr.gsOffsetFix;
             wizardsMenu.Text = gStr.gsWizards;
-            steerWizardMenuItem.Text = gStr.gsSteerWizard;
+            steerWizardMenuItem.Text = "Phidgets / IMU Brick";
             steerChartToolStripMenuItem.Text = gStr.gsSteerChart;
             headingChartToolStripMenuItem.Text = gStr.gsHeadingChart;
             xTEChartToolStripMenuItem.Text = gStr.gsXTEChart;
@@ -1405,6 +1405,10 @@ namespace AgOpenGPS
                     Array.Clear(stepFixPts, 0, stepFixPts.Length);
                     isFirstHeadingSet = false;
                     isReverse = false;
+                    StopNoWasSteering();
+                    noWasForwardReference = false;
+                    noWasDirectionWatch.Reset();
+                    noWasDirectionResetRequested = !timerSim.Enabled;
                     TimedMessageBox(2000, "Reset Direction", "Drive Forward > 1.5 kmh");
                     Log.EventWriter("Direction Reset, Drive Forward");
 

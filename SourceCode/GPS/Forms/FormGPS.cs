@@ -521,6 +521,7 @@ namespace AgOpenGPS
 
             //nmea limiter
             udpWatch.Start();
+            InitializeNoWasSteering();
 
             panelDrag.Draggable(true);
 
@@ -554,6 +555,7 @@ namespace AgOpenGPS
 
             // Set shutdown flag to prevent re-entrance
             isShuttingDown = true;
+            StopNoWasSteering();
             e.Cancel = true; // Prevent immediate close
 
             // Close subforms
@@ -583,6 +585,8 @@ namespace AgOpenGPS
                 isShuttingDown = false;
                 return;
             }
+
+            CloseNoWasSteering();
 
             // Turn off auto sections if active
             if (isJobStarted && autoBtnState == btnStates.Auto)

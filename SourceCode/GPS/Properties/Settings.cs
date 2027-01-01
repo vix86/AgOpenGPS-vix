@@ -65,6 +65,12 @@ namespace AgOpenGPS.Properties
         public byte setAS_ackerman = 100;
         public bool setF_isWorkSwitchActiveLow = true;
         public byte setAS_Kp = 50;
+        public int setAS_noWasMotorSerial = 0;
+        public int setAS_noWasEncoderSerial = 0;
+        public string setAS_noWasImuUid = "";
+        public int setAS_noWasGyroAxis = -1;
+        public bool setAS_noWasInvertGyro = false;
+        public bool setAS_noWasMotorEnabled = false;
         public bool setSound_isUturnOn = true;
         public bool setSound_isHydLiftOn = true;
         public Color setDisplay_colorTextNight = Color.FromArgb(230, 230, 230);
@@ -258,8 +264,19 @@ namespace AgOpenGPS.Properties
 
         public LoadResult Load()
         {
+            //Older vehicle profiles do not contain these fields. Start each load with motor output disabled.
+            setAS_noWasMotorSerial = 0;
+            setAS_noWasEncoderSerial = 0;
+            setAS_noWasImuUid = "";
+            setAS_noWasGyroAxis = -1;
+            setAS_noWasInvertGyro = false;
+            setAS_noWasMotorEnabled = false;
+
             string path = Path.Combine(RegistrySettings.vehiclesDirectory, RegistrySettings.vehicleFileName + ".XML");
             var result = XmlSettingsHandler.LoadXMLFile(path, this);
+            if (result != LoadResult.Ok)
+                setAS_noWasMotorEnabled = false;
+
             if (result == LoadResult.MissingFile)
             {
                 Log.EventWriter("Vehicle file does not exist or is Default, Default Vehicle used");

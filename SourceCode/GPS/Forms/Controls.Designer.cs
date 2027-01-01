@@ -160,6 +160,7 @@ namespace AgOpenGPS
                     if (isBtnAutoSteerOn)
                     {
                         isBtnAutoSteerOn = false;
+                        StopNoWasSteering();
                         btnAutoSteer.Image = trk.isAutoSnapToPivot ? Properties.Resources.AutoSteerOffSnapToPivot : Properties.Resources.AutoSteerOff;
                         //if (yt.isYouTurnBtnOn) btnAutoYouTurn.PerformClick();
                         if (sounds.isSteerSoundOn) sounds.sndAutoSteerOff.Play();
@@ -179,6 +180,7 @@ namespace AgOpenGPS
             if (isBtnAutoSteerOn)
             {
                 isBtnAutoSteerOn = false;
+                StopNoWasSteering();
                 btnAutoSteer.Image = trk.isAutoSnapToPivot ? Properties.Resources.AutoSteerOffSnapToPivot : Properties.Resources.AutoSteerOff;
                 //if (yt.isYouTurnBtnOn) btnAutoYouTurn.PerformClick();
                 if (sounds.isSteerSoundOn) sounds.sndAutoSteerOff.Play();
@@ -187,6 +189,8 @@ namespace AgOpenGPS
             {
                 if (ct.isContourBtnOn | trk.idx > -1)
                 {
+                    if (!TryStartNoWasSteering()) return;
+
                     isBtnAutoSteerOn = true;
                     btnAutoSteer.Image = trk.isAutoSnapToPivot ? Properties.Resources.AutoSteerOnSnapToPivot : Properties.Resources.AutoSteerOn;
                     if (sounds.isSteerSoundOn) sounds.sndAutoSteerOn.Play();
@@ -1012,28 +1016,14 @@ namespace AgOpenGPS
         #region Left Panel Menu
         private void steerWizardMenuItem_Click(object sender, EventArgs e)
         {
-            Form fcs = Application.OpenForms["FormSteer"];
-
-            if (fcs != null)
+            var form = Application.OpenForms["FormSteer"] as FormSteer;
+            if (form == null)
             {
-                fcs.Focus();
-                fcs.Close();
+                form = new FormSteer(this);
+                form.Show(this);
             }
-
-            //check if window already exists
-            Form fc = Application.OpenForms["FormSteerWiz"];
-
-            if (fc != null)
-            {
-                fc.Focus();
-                //fc.Close();
-                return;
-            }
-
-            //
-            Form form = new FormSteerWiz(this);
-            form.Show(this);
-
+            form.SelectPhidgetsSettings();
+            form.Activate();
         }
         private void toolStripDropDownButtonDistance_Click(object sender, EventArgs e)
         {

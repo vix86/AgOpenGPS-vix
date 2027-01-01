@@ -100,9 +100,11 @@ namespace AgOpenGPS.Forms.Profiles
 
         private void LoadProfile(string profileName)
         {
+            Application.OpenForms["FormSteer"]?.Close();
             RegistrySettings.Save(RegKeys.vehicleFileName, profileName);
 
             var result = Settings.Default.Load();
+            _formGPS.ReloadNoWasDeviceSettings();
             if (result != LoadResult.Ok)
             {
                 Log.EventWriter($"Error loading profile {profileName}.xml ({result})");

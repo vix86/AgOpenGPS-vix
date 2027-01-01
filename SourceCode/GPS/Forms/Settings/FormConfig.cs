@@ -1,4 +1,4 @@
-﻿//Please, if you use this, share the improvements
+//Please, if you use this, share the improvements
 
 using Accord.Math.Distances;
 using AgLibrary.Logging;

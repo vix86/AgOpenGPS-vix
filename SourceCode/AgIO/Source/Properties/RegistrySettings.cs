@@ -1,4 +1,4 @@
-﻿using AgIO.Properties;
+using AgIO.Properties;
 using AgLibrary.Logging;
 using Microsoft.Win32;
 using System;
@@ -35,7 +35,7 @@ namespace AgIO
             try
             {
                 //opening the subkey
-                RegistryKey regKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS");
+                RegistryKey regKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS-Bez-WAS");
 
                 if (regKey.GetValue(RegKeys.workingDirectory) == null || regKey.GetValue(RegKeys.workingDirectory).ToString() == "")
                 {
@@ -53,7 +53,7 @@ namespace AgIO
                 profileName = regKey.GetValue(RegKeys.profileName).ToString();
 
                 //Culture from Registry Key
-                if (regKey.GetValue("Language").ToString() == "")
+                if (string.IsNullOrEmpty(regKey.GetValue(RegKeys.language) as string))
                 {
                     regKey.SetValue("Language", "en");
                     Log.EventWriter("Registry -> Culture was null and Created");
@@ -81,7 +81,7 @@ namespace AgIO
         {
             try
             {
-                RegistryKey key = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS");
+                RegistryKey key = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS-Bez-WAS");
                 key.SetValue(name, value);
                 Log.EventWriter("Registry -> Key " + name + " Saved to registry key with value: " + value);
 
@@ -99,7 +99,7 @@ namespace AgIO
         {
             try
             {
-                Registry.CurrentUser.DeleteSubKeyTree(@"SOFTWARE\AgOpenGPS");
+                Registry.CurrentUser.DeleteSubKeyTree(@"SOFTWARE\AgOpenGPS-Bez-WAS");
 
                 Log.EventWriter("Registry -> Resetting Registry SubKey Tree and Full Default Reset");
             }
@@ -123,11 +123,11 @@ namespace AgIO
             {
                 if (workingDirectory == defaultString)
                 {
-                    baseDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AgOpenGPS");
+                    baseDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AgOpenGPS-Bez-WAS");
                 }
                 else //user set to other
                 {
-                    baseDirectory = Path.Combine(workingDirectory, "AgOpenGPS");
+                    baseDirectory = Path.Combine(workingDirectory, "AgOpenGPS-Bez-WAS");
                 }
             }
             catch (Exception ex)

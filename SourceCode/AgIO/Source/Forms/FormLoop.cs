@@ -166,15 +166,6 @@ namespace AgIO
                 if (spIMU.IsOpen) lblIMUComm.Text = portNameIMU;
             }
 
-            //same for SteerModule port
-            portNameSteerModule = Settings.Default.setPort_portNameSteer;
-            wasSteerModuleConnectedLastRun = Settings.Default.setPort_wasSteerModuleConnected;
-            if (wasSteerModuleConnectedLastRun)
-            {
-                OpenSteerModulePort();
-                if (spSteerModule.IsOpen) lblMod1Comm.Text = portNameSteerModule;
-            }
-
             //same for MachineModule port
             portNameMachineModule = Settings.Default.setPort_portNameMachine;
             wasMachineModuleConnectedLastRun = Settings.Default.setPort_wasMachineModuleConnected;
@@ -299,6 +290,7 @@ namespace AgIO
 
         private void FormLoop_FormClosing(object sender, FormClosingEventArgs e)
         {
+            StopBrickImu();
             Settings.Default.setPort_wasGPSConnected = wasGPSConnectedLastRun;
             Settings.Default.setPort_wasIMUConnected = wasIMUConnectedLastRun;
             Settings.Default.setPort_wasSteerModuleConnected = wasSteerModuleConnectedLastRun;

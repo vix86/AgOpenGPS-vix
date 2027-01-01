@@ -27,10 +27,6 @@
     <Content Include="License.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="CereaStyleNoWas.ini">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
   </ItemGroup>
 
   <ItemGroup>
@@ -54,6 +50,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\NavigationUsbDiscovery.cs" Link="Hardware\NavigationUsbDiscovery.cs" />
+    <InternalsVisibleTo Include="AgOpenGPS.Tests" />
+    <Compile Remove="Hardware\CereaStyle\CereaStyleNoWasController.cs;Hardware\CereaStyle\CereaStyleNoWasOptions.cs;Hardware\CereaStyle\YawRateReplay.cs" />
     <Compile Update="Forms\Controls.Designer.cs">
       <DependentUpon>FormGPS.cs</DependentUpon>
     </Compile>

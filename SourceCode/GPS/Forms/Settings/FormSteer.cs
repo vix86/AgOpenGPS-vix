@@ -1,4 +1,4 @@
-﻿using AgLibrary.Logging;
+using AgLibrary.Logging;
 using AgOpenGPS.Controls;
 using AgOpenGPS.Core.Models;
 using AgOpenGPS.Core.Translations;
@@ -104,10 +104,12 @@ namespace AgOpenGPS
 
             this.Width = 388;
             this.Height = 490;
+            InitializeNoWasSettings();
         }
 
         private void FormSteer_Load(object sender, EventArgs e)
         {
+            LoadNoWasSettings();
             mf.vehicle.goalPointLookAheadHold = Properties.Settings.Default.setVehicle_goalPointLookAheadHold;
             cboxSteerInReverse.Checked = Properties.Settings.Default.setAS_isSteerInReverse;
 
@@ -400,32 +402,7 @@ namespace AgOpenGPS
                 }
             }
 
-            double actAng = mf.mc.actualSteerAngleDegrees * 5;
-            if (actAng > 0)
-            {
-                if (actAng > 49) actAng = 49;
-                CExtensionMethods.SetProgressNoAnimation(pbarRight, (int)actAng);
-                pbarLeft.Value = 0;
-            }
-            else
-            {
-                if (actAng < -49) actAng = -49;
-                pbarRight.Value = 0;
-                CExtensionMethods.SetProgressNoAnimation(pbarLeft, (int)-actAng);
-            }
-
-            lblSteerAngle.Text = mf.SetSteerAngle;
-            lblSteerAngleActual.Text = mf.mc.actualSteerAngleDegrees.ToString("N1") + "\u00B0";
-            lblActualSteerAngleUpper.Text = lblSteerAngleActual.Text;
-            double err = (mf.mc.actualSteerAngleDegrees - mf.guidanceLineSteerAngle * 0.01);
-            lblError.Text = Math.Abs(err).ToString("N1") + "\u00B0";
-            if (err > 0) lblError.ForeColor = Color.Red;
-            else lblError.ForeColor = Color.DarkGreen;
-
-            lblAV_Act.Text = mf.actAngVel.ToString("N1");
-            lblAV_Set.Text = mf.setAngVel.ToString("N1");
-
-            lblPWMDisplay.Text = mf.mc.pwmDisplay.ToString();
+            UpdateNoWasStatus();
 
             counter++;
 
@@ -818,14 +795,16 @@ namespace AgOpenGPS
 
         private void hsbarMinPWM_ValueChanged(object sender, EventArgs e)
         {
-            lblMinPWM.Text = unchecked((byte)hsbarMinPWM.Value).ToString();
+            Properties.Settings.Default.setAS_minSteerPWM = (byte)hsbarMinPWM.Value;
+            lblMinPWM.Text = hsbarMinPWM.Value.ToString();
             toSend = true;
             counter = 0;
         }
 
         private void hsbarProportionalGain_ValueChanged(object sender, EventArgs e)
         {
-            lblProportionalGain.Text = unchecked((byte)hsbarProportionalGain.Value).ToString();
+            Properties.Settings.Default.setAS_Kp = (byte)hsbarProportionalGain.Value;
+            lblProportionalGain.Text = hsbarProportionalGain.Value.ToString();
             toSend = true;
             counter = 0;
         }
@@ -833,7 +812,8 @@ namespace AgOpenGPS
         private void hsbarHighSteerPWM_ValueChanged(object sender, EventArgs e)
         {
             //if (hsbarLowSteerPWM.Value > hsbarHighSteerPWM.Value) hsbarLowSteerPWM.Value = hsbarHighSteerPWM.Value;
-            lblHighSteerPWM.Text = unchecked((byte)hsbarHighSteerPWM.Value).ToString();
+            Properties.Settings.Default.setAS_highSteerPWM = (byte)hsbarHighSteerPWM.Value;
+            lblHighSteerPWM.Text = hsbarHighSteerPWM.Value.ToString();
             toSend = true;
             counter = 0;
         }
@@ -1180,9 +1160,7 @@ namespace AgOpenGPS
 
         private void btnSteerWizard_Click(object sender, EventArgs e)
         {
-            Close();
-            Form form = new FormSteerWiz(mf);
-            form.Show(mf);
+            SelectPhidgetsSettings();
         }
 
         private void btnVehicleReset_Click(object sender, EventArgs e)

@@ -1,3 +1,4 @@
+using AgLibrary;
 using AgLibrary.Logging;
 using AgOpenGPS.Core.Models;
 using AgOpenGPS.Core.Translations;
@@ -29,6 +30,32 @@ namespace AgOpenGPS
         public int udpWatchLimit = 70;
 
         private readonly Stopwatch udpWatch = new Stopwatch();
+        private readonly Stopwatch brickImuWatch = new Stopwatch();
+
+        private void ReleaseBrickImu()
+        {
+            if (!brickImuWatch.IsRunning) return;
+            brickImuWatch.Reset();
+            ahrs.imuHeading = 99999;
+            ahrs.imuRoll = 88888;
+            ahrs.imuPitch = 0;
+            ahrs.imuYawRate = 0;
+            ahrs.angVel = 0;
+        }
+
+        private void ApplyBrickImuOrientation(double heading, double roll, double pitch)
+        {
+            if (ahrs.isRollInvert) roll *= -1;
+            roll -= ahrs.rollZero;
+            ahrs.imuRoll = brickImuWatch.IsRunning
+                ? ahrs.imuRoll * ahrs.rollFilter + roll * (1 - ahrs.rollFilter)
+                : roll;
+            ahrs.imuHeading = (heading + 360) % 360;
+            ahrs.imuPitch = pitch;
+            ahrs.imuYawRate = 0;
+            ahrs.angVel = 0;
+            brickImuWatch.Restart();
+        }
 
         private void ReceiveFromAgIO(byte[] data)
         {
@@ -57,6 +84,8 @@ namespace AgOpenGPS
                 {
                     case 0xD6:
                         {
+                            if (data.Length != 57) break;
+
                             if (udpWatch.ElapsedMilliseconds < udpWatchLimit)
                             {
                                 missedSentenceCount++;
@@ -67,8 +96,14 @@ namespace AgOpenGPS
 
                             double Lon = BitConverter.ToDouble(data, 5);
                             double Lat = BitConverter.ToDouble(data, 13);
+                            bool validPosition = Lon >= -180 && Lon <= 180 && Lat >= -90 && Lat <= 90;
+                            float speed = BitConverter.ToSingle(data, 29);
+                            byte fix = data[43];
+                            ushort age = BitConverter.ToUInt16(data, 46);
+                            ObserveNoWasSpeed(speed);
+                            ObserveNoWasFix(fix, age, validPosition);
 
-                            if (Lon != double.MaxValue && Lat != double.MaxValue)
+                            if (validPosition)
                             {
                                 if (timerSim.Enabled) DisableSim();
 
@@ -86,27 +121,27 @@ namespace AgOpenGPS
                                     if (pn.headingTrueDual >= 360) pn.headingTrueDual -= 360;
                                     else if (pn.headingTrueDual < 0) pn.headingTrueDual += 360;
 
-                                    if (ahrs.isDualAsIMU) ahrs.imuHeading = pn.headingTrueDual;
+                                    if (!brickImuWatch.IsRunning && ahrs.isDualAsIMU) ahrs.imuHeading = pn.headingTrueDual;
                                 }
 
                                 //from single antenna sentences (VTG,RMC)
                                 pn.headingTrue = BitConverter.ToSingle(data, 25);
+                                ObserveNoWasCourse(pn.headingTrue);
 
                                 //always save the speed.
-                                temp = BitConverter.ToSingle(data, 29);
-                                if (temp != float.MaxValue)
+                                if (speed != float.MaxValue && speed >= 0 && !float.IsInfinity(speed))
                                 {
-                                    pn.vtgSpeed = temp;
+                                    pn.vtgSpeed = speed;
                                 }
 
                                 //roll in degrees
                                 temp = BitConverter.ToSingle(data, 33);
-                                if (temp != float.MaxValue)
+                                if (!brickImuWatch.IsRunning && temp != float.MaxValue)
                                 {
                                     if (ahrs.isRollInvert) temp *= -1;
                                     ahrs.imuRoll = temp - ahrs.rollZero;
                                 }
-                                if (temp == float.MinValue)
+                                if (!brickImuWatch.IsRunning && temp == float.MinValue)
                                     ahrs.imuRoll = 0;
 
                                 //altitude in meters
@@ -118,7 +153,6 @@ namespace AgOpenGPS
                                 if (sats != ushort.MaxValue)
                                     pn.satellitesTracked = sats;
 
-                                byte fix = data[43];
                                 if (fix != byte.MaxValue)
                                     pn.fixQuality = fix;
 
@@ -126,19 +160,18 @@ namespace AgOpenGPS
                                 if (hdop != ushort.MaxValue)
                                     pn.hdop = hdop * 0.01;
 
-                                ushort age = BitConverter.ToUInt16(data, 46);
                                 if (age != ushort.MaxValue)
                                     pn.age = age * 0.01;
 
                                 ushort imuHead = BitConverter.ToUInt16(data, 48);
-                                if (imuHead != ushort.MaxValue)
+                                if (!brickImuWatch.IsRunning && imuHead != ushort.MaxValue)
                                 {
                                     ahrs.imuHeading = imuHead;
                                     ahrs.imuHeading *= 0.1;
                                 }
 
                                 short imuRol = BitConverter.ToInt16(data, 50);
-                                if (imuRol != short.MaxValue)
+                                if (!brickImuWatch.IsRunning && imuRol != short.MaxValue)
                                 {
                                     double rollK = imuRol;
                                     if (ahrs.isRollInvert) rollK *= -0.1;
@@ -148,13 +181,13 @@ namespace AgOpenGPS
                                 }
 
                                 short imuPich = BitConverter.ToInt16(data, 52);
-                                if (imuPich != short.MaxValue)
+                                if (!brickImuWatch.IsRunning && imuPich != short.MaxValue)
                                 {
                                     ahrs.imuPitch = imuPich;
                                 }
 
                                 short imuYaw = BitConverter.ToInt16(data, 54);
-                                if (imuYaw != short.MaxValue)
+                                if (!brickImuWatch.IsRunning && imuYaw != short.MaxValue)
                                 {
                                     ahrs.imuYawRate = imuYaw;
                                 }
@@ -166,9 +199,27 @@ namespace AgOpenGPS
                         }
                         break;
 
+                    case BrickImuMessage.Pgn:
+                        if (noWasDirectImuConfigured || data[2] != BrickImuMessage.Source) break;
+                        if (data.Length == BrickImuMessage.DisconnectLength && data[4] == 0)
+                        {
+                            ReleaseBrickImu();
+                            break;
+                        }
+                        if (data.Length != BrickImuMessage.SampleLength || data[4] != 6) break;
+
+                        double brickHeading = BitConverter.ToInt16(data, 5) / 16.0;
+                        double brickRoll = BitConverter.ToInt16(data, 7) / 16.0;
+                        double brickPitch = BitConverter.ToInt16(data, 9) / 16.0;
+                        if (Math.Abs(brickHeading) > 360 || Math.Abs(brickRoll) > 180 || Math.Abs(brickPitch) > 180)
+                            break;
+
+                        ApplyBrickImuOrientation(brickHeading, brickRoll, brickPitch);
+                        break;
+
                     case 0xD3: //external IMU
                         {
-                            if (data.Length != 14)
+                            if (brickImuWatch.IsRunning || data.Length != 14)
                                 break;
                             if (ahrs.imuRoll > 25 || ahrs.imuRoll < -25) ahrs.imuRoll = 0;
                             //Heading
@@ -191,7 +242,7 @@ namespace AgOpenGPS
                         }
                     case 0xD4: //imu disconnect pgn
                         {
-                            if (data[5] == 1)
+                            if (!brickImuWatch.IsRunning && data[4] == 2 && data[5] == 1)
                             {
                                 ahrs.imuHeading = 99999;
 
@@ -203,40 +254,10 @@ namespace AgOpenGPS
                         }
                     case 253: //return from autosteer module
                         {
-                            //Steer angle actual
+                            // Retain implement work input. Steering feedback is local in this build.
                             if (data.Length != 14)
                                 break;
-                            mc.actualSteerAngleChart = (Int16)((data[6] << 8) + data[5]);
-                            mc.actualSteerAngleDegrees = (double)mc.actualSteerAngleChart * 0.01;
-
-                            //Heading
-                            double head253 = (Int16)((data[8] << 8) + data[7]);
-                            if (head253 != 9999)
-                            {
-                                ahrs.imuHeading = head253 * 0.1;
-                            }
-
-                            //Roll
-                            double rollK = (Int16)((data[10] << 8) + data[9]);
-                            if (rollK != 8888)
-                            {
-                                if (ahrs.isRollInvert) rollK *= -0.1;
-                                else rollK *= 0.1;
-                                rollK -= ahrs.rollZero;
-                                ahrs.imuRoll = ahrs.imuRoll * ahrs.rollFilter + rollK * (1 - ahrs.rollFilter);
-                            }
-                            //else ahrs.imuRoll = 88888;
-
-                            //switch status
                             mc.workSwitchHigh = (data[11] & 1) == 1;
-                            mc.steerSwitchHigh = (data[11] & 2) == 2;
-
-                            //the pink steer dot reset
-                            steerModuleConnectedCounter = 0;
-
-                            //Actual PWM
-                            mc.pwmDisplay = data[12];
-
                             break;
                         }
 
@@ -380,6 +401,9 @@ namespace AgOpenGPS
 
         public void SendPgnToLoop(byte[] byteData)
         {
+            // Steering actuation and steer-module configuration are disabled in the replay build.
+            if (ReferenceEquals(byteData, p_254.pgn) || ReferenceEquals(byteData, p_251.pgn) || ReferenceEquals(byteData, p_252.pgn)) return;
+
             if (loopBackSocket != null && byteData.Length > 2)
             {
                 try
@@ -611,14 +635,8 @@ namespace AgOpenGPS
 
             if ((char)keyData == hotkeys[10]) // steer wizard
             {
-                Form fcs = Application.OpenForms["FormSteer"];
-                if (fcs != null) { fcs.Focus(); fcs.Close(); }
-
-                Form fc = Application.OpenForms["FormSteerWiz"];
-                if (fc != null) { fc.Focus(); return true; }
-
-                Form form = new FormSteerWiz(this);
-                form.Show(this);
+                steerWizardMenuItem_Click(this, EventArgs.Empty);
+                return true;
             }
 
             if ((char)keyData == hotkeys[11]) // section/zone 1
