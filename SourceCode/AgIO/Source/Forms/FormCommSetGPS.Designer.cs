@@ -57,10 +57,7 @@
             this.textBoxRcv2 = new System.Windows.Forms.TextBox();
             this.btnOpenSerial2 = new System.Windows.Forms.Button();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
-            this.cboxSteerModulePort = new System.Windows.Forms.ComboBox();
             this.lblCurrentSteerModulePort = new System.Windows.Forms.Label();
-            this.btnOpenSerialSteerModule = new System.Windows.Forms.Button();
-            this.btnCloseSerialSteerModule = new System.Windows.Forms.Button();
             this.pictureBox2 = new System.Windows.Forms.PictureBox();
             this.groupBox4 = new System.Windows.Forms.GroupBox();
             this.cboxMachineModulePort = new System.Windows.Forms.ComboBox();
@@ -91,7 +88,6 @@
             this.lblGPS = new System.Windows.Forms.Label();
             this.lblFromGPS = new System.Windows.Forms.Label();
             this.lblFromMU = new System.Windows.Forms.Label();
-            this.lblFromSteerModule = new System.Windows.Forms.Label();
             this.lblFromMachineModule = new System.Windows.Forms.Label();
             this.groupBox1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pictureBox4)).BeginInit();
@@ -478,10 +474,7 @@
             // groupBox3
             // 
             this.groupBox3.BackColor = System.Drawing.Color.Transparent;
-            this.groupBox3.Controls.Add(this.cboxSteerModulePort);
             this.groupBox3.Controls.Add(this.lblCurrentSteerModulePort);
-            this.groupBox3.Controls.Add(this.btnOpenSerialSteerModule);
-            this.groupBox3.Controls.Add(this.btnCloseSerialSteerModule);
             this.groupBox3.Controls.Add(this.pictureBox2);
             this.groupBox3.Font = new System.Drawing.Font("Tahoma", 14.25F, System.Drawing.FontStyle.Bold);
             this.groupBox3.Location = new System.Drawing.Point(43, 410);
@@ -492,54 +485,15 @@
             this.groupBox3.Text = "Steer";
             this.groupBox3.Paint += new System.Windows.Forms.PaintEventHandler(this.groupBox1_Paint);
             // 
-            // cboxSteerModulePort
-            // 
-            this.cboxSteerModulePort.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.cboxSteerModulePort.Font = new System.Drawing.Font("Tahoma", 18F, System.Drawing.FontStyle.Bold);
-            this.cboxSteerModulePort.FormattingEnabled = true;
-            this.cboxSteerModulePort.Location = new System.Drawing.Point(173, 55);
-            this.cboxSteerModulePort.Name = "cboxSteerModulePort";
-            this.cboxSteerModulePort.Size = new System.Drawing.Size(124, 37);
-            this.cboxSteerModulePort.TabIndex = 64;
-            this.cboxSteerModulePort.SelectedIndexChanged += new System.EventHandler(this.cboxSteerModule_SelectedIndexChanged);
-            // 
             // lblCurrentSteerModulePort
             // 
             this.lblCurrentSteerModulePort.Font = new System.Drawing.Font("Tahoma", 11.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblCurrentSteerModulePort.Location = new System.Drawing.Point(179, 34);
+            this.lblCurrentSteerModulePort.Location = new System.Drawing.Point(115, 28);
             this.lblCurrentSteerModulePort.Name = "lblCurrentSteerModulePort";
-            this.lblCurrentSteerModulePort.Size = new System.Drawing.Size(112, 18);
+            this.lblCurrentSteerModulePort.Size = new System.Drawing.Size(258, 24);
             this.lblCurrentSteerModulePort.TabIndex = 69;
-            this.lblCurrentSteerModulePort.Text = "Port";
-            this.lblCurrentSteerModulePort.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            // 
-            // btnOpenSerialSteerModule
-            // 
-            this.btnOpenSerialSteerModule.BackColor = System.Drawing.Color.Transparent;
-            this.btnOpenSerialSteerModule.FlatAppearance.BorderSize = 0;
-            this.btnOpenSerialSteerModule.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnOpenSerialSteerModule.Font = new System.Drawing.Font("Tahoma", 14.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnOpenSerialSteerModule.Image = global::AgIO.Properties.Resources.USB_Connect;
-            this.btnOpenSerialSteerModule.Location = new System.Drawing.Point(324, 45);
-            this.btnOpenSerialSteerModule.Name = "btnOpenSerialSteerModule";
-            this.btnOpenSerialSteerModule.Size = new System.Drawing.Size(101, 58);
-            this.btnOpenSerialSteerModule.TabIndex = 53;
-            this.btnOpenSerialSteerModule.UseVisualStyleBackColor = false;
-            this.btnOpenSerialSteerModule.Click += new System.EventHandler(this.btnOpenSerialSteerModule_Click);
-            // 
-            // btnCloseSerialSteerModule
-            // 
-            this.btnCloseSerialSteerModule.BackColor = System.Drawing.Color.Transparent;
-            this.btnCloseSerialSteerModule.FlatAppearance.BorderSize = 0;
-            this.btnCloseSerialSteerModule.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnCloseSerialSteerModule.Font = new System.Drawing.Font("Tahoma", 14.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnCloseSerialSteerModule.Image = global::AgIO.Properties.Resources.USB_Disconnect;
-            this.btnCloseSerialSteerModule.Location = new System.Drawing.Point(425, 45);
-            this.btnCloseSerialSteerModule.Name = "btnCloseSerialSteerModule";
-            this.btnCloseSerialSteerModule.Size = new System.Drawing.Size(101, 58);
-            this.btnCloseSerialSteerModule.TabIndex = 52;
-            this.btnCloseSerialSteerModule.UseVisualStyleBackColor = false;
-            this.btnCloseSerialSteerModule.Click += new System.EventHandler(this.btnCloseSerialSteerModule_Click);
+            this.lblCurrentSteerModulePort.Text = "Phidgets (USB)";
+            this.lblCurrentSteerModulePort.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // pictureBox2
             // 
@@ -871,7 +825,7 @@
             this.lblSteer.Name = "lblSteer";
             this.lblSteer.Size = new System.Drawing.Size(60, 23);
             this.lblSteer.TabIndex = 82;
-            this.lblSteer.Text = "Steer";
+            this.lblSteer.Text = "Phidgets (USB)";
             // 
             // lblMachine
             // 
@@ -923,20 +877,6 @@
             this.lblFromMU.Text = "---";
             this.lblFromMU.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
-            // lblFromSteerModule
-            // 
-            this.lblFromSteerModule.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.lblFromSteerModule.BackColor = System.Drawing.Color.Transparent;
-            this.lblFromSteerModule.Font = new System.Drawing.Font("Tahoma", 14.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblFromSteerModule.ForeColor = System.Drawing.Color.Black;
-            this.lblFromSteerModule.Location = new System.Drawing.Point(804, 412);
-            this.lblFromSteerModule.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
-            this.lblFromSteerModule.Name = "lblFromSteerModule";
-            this.lblFromSteerModule.Size = new System.Drawing.Size(64, 27);
-            this.lblFromSteerModule.TabIndex = 173;
-            this.lblFromSteerModule.Text = "---";
-            this.lblFromSteerModule.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            // 
             // lblFromMachineModule
             // 
             this.lblFromMachineModule.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
@@ -960,7 +900,6 @@
             this.ControlBox = false;
             this.Controls.Add(this.lblFromGPS);
             this.Controls.Add(this.lblFromMU);
-            this.Controls.Add(this.lblFromSteerModule);
             this.Controls.Add(this.lblFromMachineModule);
             this.Controls.Add(this.lblIMU);
             this.Controls.Add(this.lblSteer);
@@ -1024,9 +963,6 @@
         private System.Windows.Forms.TextBox textBoxRcv2;
         private System.Windows.Forms.Button btnOpenSerial2;
         private System.Windows.Forms.GroupBox groupBox3;
-        private System.Windows.Forms.ComboBox cboxSteerModulePort;
-        private System.Windows.Forms.Button btnOpenSerialSteerModule;
-        private System.Windows.Forms.Button btnCloseSerialSteerModule;
         private System.Windows.Forms.GroupBox groupBox4;
         private System.Windows.Forms.ComboBox cboxMachineModulePort;
         private System.Windows.Forms.Button btnOpenSerialMachineModule;
@@ -1058,7 +994,6 @@
         private System.Windows.Forms.Label lblGPS;
         private System.Windows.Forms.Label lblFromGPS;
         private System.Windows.Forms.Label lblFromMU;
-        private System.Windows.Forms.Label lblFromSteerModule;
         private System.Windows.Forms.Label lblFromMachineModule;
         private System.Windows.Forms.ComboBox cboxRtcmPort;
         private System.Windows.Forms.ComboBox cboxRtcmBaud;

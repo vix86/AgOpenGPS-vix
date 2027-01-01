@@ -1,395 +1,394 @@
 using System;
-using System.Drawing;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using AgLibrary.Logging;
 using AgOpenGPS.Hardware.CereaStyle;
+using AgOpenGPS.Properties;
 
 namespace AgOpenGPS
 {
     public partial class FormGPS
     {
-        private const int CereaPanelExpandedWidth = 760;
-        private const int CereaPanelExpandedHeight = 92;
-        private const int CereaPanelCollapsedWidth = 92;
-        private const int CereaPanelCollapsedHeight = 38;
+        private const int NoWasPacketTimeoutMs = 500;
+        private const int NoWasEncoderTimeoutMs = 750;
+        private readonly Stopwatch noWasFixWatch = new Stopwatch();
+        private readonly Stopwatch noWasSpeedWatch = new Stopwatch();
+        private readonly Stopwatch noWasGuidanceWatch = new Stopwatch();
+        private readonly Stopwatch noWasDirectionWatch = new Stopwatch();
+        private readonly Stopwatch noWasEncoderWatch = new Stopwatch();
+        private readonly Stopwatch noWasDiagnosticsWatch = new Stopwatch();
+        private readonly NoWasYawFeedback noWasYawFeedback = new NoWasYawFeedback();
+        private readonly NoWasCourseDirectionCheck noWasCourseCheck = new NoWasCourseDirectionCheck();
+        private Timer noWasTimer;
+        private PhidgetsCereaMotor noWasMotor;
+        private TinkerforgeCereaImu noWasImu;
+        private int noWasDeviceGeneration;
+        private bool noWasConnecting;
+        private bool noWasDirectImuConfigured;
+        private bool noWasDirectionResetRequested;
+        private bool noWasForwardReference;
+        private string noWasConnectionError;
+        private string noWasOutputError;
+        private double noWasSpeedKmh;
+        private double noWasTargetAngle;
+        private long noWasLastEncoderCount;
 
-        private Panel cereaNoWasPanel;
-        private Button cereaToggleButton;
-        private Button cereaConnectButton;
-        private Button cereaArmButton;
-        private Button cereaStartStopButton;
-        private Button cereaDisarmButton;
-        private Button cereaZeroButton;
-        private Button cereaDiagButton;
-        private Label cereaStatusLabel;
-        private Timer cereaNoWasTimer;
-        private CereaStyleNoWasController cereaNoWasController;
-        private PhidgetsCereaMotor cereaPhidgetsMotor;
-        private TinkerforgeCereaImu cereaImu;
-        private CereaStyleNoWasOptions cereaNoWasOptions;
-        private bool cereaNoWasInitChecked;
-        private bool cereaNoWasEnabled;
-        private bool cereaNoWasDisposed;
-        private bool cereaNoWasPanelCollapsed;
-        private bool cereaNoWasAutoConnected;
-        private bool cereaNoWasLastAogAutoSteerOn;
+        internal string NoWasStatus { get; private set; } = "Phidgets i IMU nisu podešeni.";
+        internal double NoWasMotorCommand { get; private set; }
+        internal string NoWasYawStatus => $"Vertikala {noWasImu?.VerticalAxis ?? "—"} · Nula "
+            + (noWasYawFeedback.BiasReady ? $"{noWasYawFeedback.Bias:F2}°/s" : "čeka mirovanje")
+            + (noWasCourseCheck.DirectionMismatch ? " · GPS/IMU smer različit"
+                : noWasCourseCheck.DirectionConfirmed ? " · Smer potvrđen" : " · Proveri smer");
 
-        protected override void OnVisibleChanged(EventArgs e)
+        private void InitializeNoWasSteering()
         {
-            base.OnVisibleChanged(e);
-            if (!Visible || cereaNoWasInitChecked) return;
-
-            cereaNoWasInitChecked = true;
-            cereaNoWasOptions = CereaStyleNoWasOptions.Load();
-            cereaNoWasEnabled = cereaNoWasOptions.Enabled;
-            if (cereaNoWasEnabled)
-            {
-                InitializeCereaStyleNoWasMode();
-            }
+            setAngVel = actAngVel = double.NaN;
+            noWasTimer = new Timer { Interval = 50 };
+            noWasTimer.Tick += UpdateNoWasSteering;
+            noWasTimer.Start();
+            ReloadNoWasDeviceSettings();
         }
 
-        private void InitializeCereaStyleNoWasMode()
+        internal async void ReloadNoWasDeviceSettings()
         {
-            if (!cereaNoWasEnabled || cereaNoWasOptions == null) return;
-            if (cereaNoWasPanel != null) return;
+            if (noWasTimer == null) return;
 
-            FormClosed += delegate { SafeStopCereaStyleNoWasMode(); };
-
-            cereaNoWasController = new CereaStyleNoWasController(cereaNoWasOptions.ControllerSettings);
-            cereaPhidgetsMotor = new PhidgetsCereaMotor(cereaNoWasOptions.MotorSettings);
-            cereaImu = new TinkerforgeCereaImu(cereaNoWasOptions.ImuSettings);
-
-            cereaNoWasPanel = new Panel
+            ReleaseNoWasDevices();
+            int generation = noWasDeviceGeneration;
+            Settings profile = Settings.Default;
+            var motorSettings = new PhidgetsCereaMotorSettings
             {
-                Name = "cereaNoWasPanel",
-                Left = 82,
-                Top = 78,
-                Width = CereaPanelExpandedWidth,
-                Height = CereaPanelExpandedHeight,
-                BackColor = Color.FromArgb(40, 40, 40),
-                ForeColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left
+                MotorSerialNumber = profile.setAS_noWasMotorSerial,
+                EncoderSerialNumber = profile.setAS_noWasEncoderSerial,
+                MaximumTargetVelocity = 1,
+                InvertMotorOutput = (profile.setArdSteer_setting0 & 4) != 0,
+                OpenTimeoutMilliseconds = 1500
             };
-
-            cereaToggleButton = MakeCereaButton("CEREA -", 6, 6, 82, CereaToggleButton_Click);
-            cereaConnectButton = MakeCereaButton("CONNECT", 94, 6, 78, CereaConnectButton_Click);
-            cereaArmButton = MakeCereaButton("ARM", 178, 6, 58, CereaArmButton_Click);
-            cereaStartStopButton = MakeCereaButton("START", 242, 6, 70, CereaStartStopButton_Click);
-            cereaDisarmButton = MakeCereaButton("DISARM", 318, 6, 76, CereaDisarmButton_Click);
-            cereaZeroButton = MakeCereaButton("ZERO ENC", 400, 6, 80, CereaZeroButton_Click);
-            cereaDiagButton = MakeCereaButton("DIAG", 486, 6, 62, CereaDiagButton_Click);
-
-            cereaStatusLabel = new Label
+            int axis = profile.setAS_noWasGyroAxis;
+            var imuSettings = new TinkerforgeCereaImuSettings
             {
-                Left = 6,
-                Top = 40,
-                Width = 744,
-                Height = 44,
-                ForeColor = Color.White,
-                BackColor = Color.Transparent,
-                Text = "Cerea No-WAS: " + cereaNoWasOptions.StatusMessage
+                Enabled = !string.IsNullOrWhiteSpace(profile.setAS_noWasImuUid) && axis >= 0 && axis <= NoWasYawProjection.AutomaticAxis,
+                Uid = profile.setAS_noWasImuUid,
+                YawAxis = axis == NoWasYawProjection.AutomaticAxis ? 'A' : (char)('X' + axis),
+                InvertYawRate = profile.setAS_noWasInvertGyro
             };
+            noWasDirectImuConfigured = imuSettings.Enabled;
 
-            cereaNoWasPanel.Controls.Add(cereaToggleButton);
-            cereaNoWasPanel.Controls.Add(cereaConnectButton);
-            cereaNoWasPanel.Controls.Add(cereaArmButton);
-            cereaNoWasPanel.Controls.Add(cereaStartStopButton);
-            cereaNoWasPanel.Controls.Add(cereaDisarmButton);
-            cereaNoWasPanel.Controls.Add(cereaZeroButton);
-            cereaNoWasPanel.Controls.Add(cereaDiagButton);
-            cereaNoWasPanel.Controls.Add(cereaStatusLabel);
-            Controls.Add(cereaNoWasPanel);
-            cereaNoWasPanel.BringToFront();
-
-            if (cereaNoWasOptions.PanelMinimized)
-            {
-                SetCereaPanelCollapsed(true);
-            }
-
-            cereaNoWasTimer = new Timer { Interval = 50 };
-            cereaNoWasTimer.Tick += CereaNoWasTimer_Tick;
-            cereaNoWasTimer.Start();
-
-            if (cereaNoWasOptions.AutoConnect)
-            {
-                AutoConnectCereaNoWas();
-            }
-            if (cereaNoWasOptions.AutoArm && cereaNoWasController != null)
-            {
-                cereaNoWasController.Arm();
-                UpdateCereaNoWasStatus("AUTO ARM. " + BuildCereaDiagText(""));
-            }
-        }
-
-        private static Button MakeCereaButton(string text, int left, int top, int width, EventHandler click)
-        {
-            var button = new Button
-            {
-                Text = text,
-                Left = left,
-                Top = top,
-                Width = width,
-                Height = 30,
-                BackColor = Color.Gainsboro,
-                ForeColor = Color.Black,
-                FlatStyle = FlatStyle.Standard
-            };
-            button.Click += click;
-            return button;
-        }
-
-        private void CereaToggleButton_Click(object sender, EventArgs e)
-        {
-            SetCereaPanelCollapsed(!cereaNoWasPanelCollapsed);
-        }
-
-        private void SetCereaPanelCollapsed(bool collapsed)
-        {
-            cereaNoWasPanelCollapsed = collapsed;
-            if (cereaNoWasPanel == null) return;
-
-            cereaNoWasPanel.SuspendLayout();
-            cereaNoWasPanel.Width = collapsed ? CereaPanelCollapsedWidth : CereaPanelExpandedWidth;
-            cereaNoWasPanel.Height = collapsed ? CereaPanelCollapsedHeight : CereaPanelExpandedHeight;
-            if (cereaToggleButton != null) cereaToggleButton.Text = collapsed ? "CEREA" : "CEREA -";
-            if (cereaStatusLabel != null) cereaStatusLabel.Visible = !collapsed;
-            if (cereaConnectButton != null) cereaConnectButton.Visible = !collapsed;
-            if (cereaArmButton != null) cereaArmButton.Visible = !collapsed;
-            if (cereaStartStopButton != null) cereaStartStopButton.Visible = !collapsed;
-            if (cereaDisarmButton != null) cereaDisarmButton.Visible = !collapsed;
-            if (cereaZeroButton != null) cereaZeroButton.Visible = !collapsed;
-            if (cereaDiagButton != null) cereaDiagButton.Visible = !collapsed;
-            cereaNoWasPanel.ResumeLayout();
-            cereaNoWasPanel.BringToFront();
-        }
-
-        private void AutoConnectCereaNoWas()
-        {
-            if (cereaNoWasAutoConnected || cereaPhidgetsMotor == null) return;
-            cereaNoWasAutoConnected = true;
-            cereaPhidgetsMotor.Connect();
-            if (cereaNoWasOptions != null && cereaNoWasOptions.ImuSettings.Enabled && cereaImu != null)
-            {
-                cereaImu.Connect();
-            }
-            UpdateCereaNoWasStatus("AUTO CONNECT. " + BuildCereaDiagText(""));
-        }
-
-        private void CereaConnectButton_Click(object sender, EventArgs e)
-        {
-            if (!cereaNoWasEnabled || cereaPhidgetsMotor == null) return;
-            cereaNoWasAutoConnected = false;
-            AutoConnectCereaNoWas();
-            UpdateCereaNoWasStatus(BuildCereaDiagText("CONNECT"));
-        }
-
-        private void CereaArmButton_Click(object sender, EventArgs e)
-        {
-            if (!cereaNoWasEnabled || cereaNoWasController == null || cereaPhidgetsMotor == null) return;
-            cereaNoWasController.Arm();
-            cereaPhidgetsMotor.Stop();
-            UpdateCereaNoWasStatus("ARMED. AOG AutoSteer controls motor output. " + BuildCereaDiagText(""));
-        }
-
-        private void CereaStartStopButton_Click(object sender, EventArgs e)
-        {
-            if (!cereaNoWasEnabled || cereaNoWasController == null || cereaPhidgetsMotor == null) return;
-            if (cereaNoWasController.IsRunning)
-            {
-                cereaNoWasController.Stop();
-                cereaPhidgetsMotor.Stop();
-                SetCereaStartButton(false);
-                UpdateCereaNoWasStatus("Stopped. " + BuildCereaDiagText(""));
+            if (motorSettings.MotorSerialNumber <= 0 && motorSettings.EncoderSerialNumber <= 0 && !imuSettings.Enabled)
                 return;
-            }
 
-            StartCereaNoWasIfSafe("START");
-        }
-
-        private void StartCereaNoWasIfSafe(string prefix)
-        {
-            if (cereaNoWasController == null || cereaPhidgetsMotor == null) return;
-            if (!cereaPhidgetsMotor.MotorConnected || !cereaPhidgetsMotor.EncoderConnected)
+            var motor = new PhidgetsCereaMotor(motorSettings);
+            var imu = new TinkerforgeCereaImu(imuSettings);
+            noWasConnecting = true;
+            try
             {
-                cereaPhidgetsMotor.Stop();
-                SetCereaStartButton(false);
-                UpdateCereaNoWasStatus(prefix + ": blocked, motor/encoder not connected. " + BuildCereaDiagText(""));
-                return;
-            }
-
-            if (!cereaNoWasController.IsArmed)
-            {
-                cereaNoWasController.Arm();
-            }
-
-            cereaNoWasController.Start();
-            SetCereaStartButton(true);
-            UpdateCereaNoWasStatus(prefix + ": running. " + BuildCereaDiagText(""));
-        }
-
-        private void CereaDisarmButton_Click(object sender, EventArgs e)
-        {
-            HardStopCereaNoWas("DISARMED. Motor stopped.");
-        }
-
-        private void CereaZeroButton_Click(object sender, EventArgs e)
-        {
-            if (!cereaNoWasEnabled || cereaPhidgetsMotor == null) return;
-            cereaPhidgetsMotor.ResetEncoderZero();
-            UpdateCereaNoWasStatus("Encoder zero set. " + BuildCereaDiagText(""));
-        }
-
-        private void CereaDiagButton_Click(object sender, EventArgs e)
-        {
-            if (!cereaNoWasEnabled) return;
-            UpdateCereaNoWasStatus(BuildCereaDiagText("DIAG"));
-        }
-
-        private string BuildCereaDiagText(string prefix)
-        {
-            if (cereaPhidgetsMotor != null)
-            {
-                cereaPhidgetsMotor.RefreshEncoderPosition();
-            }
-            if (cereaImu != null && cereaNoWasOptions != null && cereaNoWasOptions.ImuSettings.Enabled)
-            {
-                cereaImu.Refresh();
-            }
-
-            var p = string.IsNullOrWhiteSpace(prefix) ? string.Empty : prefix + ": ";
-            var cfg = cereaNoWasOptions == null ? "config=-" : "config=" + cereaNoWasOptions.Enabled;
-            var motor = cereaPhidgetsMotor == null ? "motor=- encoder=- enc=0 vel=0" :
-                "motor=" + cereaPhidgetsMotor.MotorConnected +
-                " encoder=" + cereaPhidgetsMotor.EncoderConnected +
-                " enc=" + cereaPhidgetsMotor.EncoderCounts +
-                " vel=" + cereaPhidgetsMotor.LastTargetVelocity.ToString("0.000");
-            var imu = cereaImu == null || cereaNoWasOptions == null || !cereaNoWasOptions.ImuSettings.Enabled ? " imu=off" : " " + cereaImu.GetStatusText();
-            var fault = cereaNoWasController == null ? string.Empty : " fault=" + cereaNoWasController.LastFault;
-            var err = cereaPhidgetsMotor == null || string.IsNullOrWhiteSpace(cereaPhidgetsMotor.LastError) ? string.Empty : " error=" + cereaPhidgetsMotor.LastError;
-            return p + cfg + " " + motor + imu + fault + err;
-        }
-
-        private void CereaNoWasTimer_Tick(object sender, EventArgs e)
-        {
-            if (!cereaNoWasEnabled || cereaNoWasController == null || cereaPhidgetsMotor == null) return;
-            cereaPhidgetsMotor.RefreshEncoderPosition();
-
-            if (cereaNoWasOptions != null && cereaNoWasOptions.AutoConnect && !cereaPhidgetsMotor.MotorConnected && !cereaNoWasAutoConnected)
-            {
-                AutoConnectCereaNoWas();
-            }
-
-            if (cereaImu != null && cereaNoWasOptions != null && cereaNoWasOptions.ImuSettings.Enabled)
-            {
-                cereaImu.Refresh();
-                if (cereaNoWasOptions.ImuSettings.FeedAogAhrs && cereaImu.Connected)
+                await Task.Run(() =>
                 {
-                    ahrs.imuHeading = cereaImu.HeadingDegrees;
-                    ahrs.imuRoll = cereaImu.RollDegrees;
+                    if (motorSettings.MotorSerialNumber > 0 || motorSettings.EncoderSerialNumber > 0)
+                        motor.Connect();
+                    if (imuSettings.Enabled)
+                        imu.Connect();
+                });
+                if (generation != noWasDeviceGeneration) return;
+
+                noWasMotor = motor;
+                noWasImu = imu;
+            }
+            catch (Exception ex)
+            {
+                if (generation == noWasDeviceGeneration)
+                    noWasConnectionError = ex.Message;
+            }
+            finally
+            {
+                if (generation == noWasDeviceGeneration) noWasConnecting = false;
+                if (noWasMotor != motor) motor.Dispose();
+                if (noWasImu != imu) imu.Dispose();
+            }
+        }
+
+        private void ReleaseNoWasDevices()
+        {
+            noWasDeviceGeneration++;
+            noWasConnecting = false;
+            noWasConnectionError = null;
+            noWasOutputError = null;
+            noWasDirectImuConfigured = false;
+            noWasDirectionResetRequested = false;
+            noWasForwardReference = false;
+            noWasDirectionWatch.Reset();
+            ReleaseBrickImu();
+            StopNoWasSteering();
+            noWasMotor?.Dispose();
+            noWasImu?.Dispose();
+            noWasMotor = null;
+            noWasImu = null;
+            noWasFixWatch.Reset();
+            noWasSpeedWatch.Reset();
+            noWasGuidanceWatch.Reset();
+            noWasYawFeedback.Reset();
+            noWasCourseCheck.Reset();
+        }
+
+        private void CloseNoWasSteering()
+        {
+            noWasTimer?.Dispose();
+            noWasTimer = null;
+            ReleaseNoWasDevices();
+        }
+
+        private void ObserveNoWasFix(byte quality, ushort correctionAge, bool validPosition)
+        {
+            if (quality == byte.MaxValue) return;
+            if (quality == 4 && validPosition && (correctionAge == ushort.MaxValue || correctionAge * 0.01 <= pn.ageAlarm))
+                noWasFixWatch.Restart();
+            else noWasFixWatch.Reset();
+        }
+
+        private void ObserveNoWasSpeed(float speedKmh)
+        {
+            if (speedKmh == float.MaxValue) return;
+            noWasSpeedKmh = speedKmh;
+            if (speedKmh >= 0 && !float.IsInfinity(speedKmh)) noWasSpeedWatch.Restart();
+            else noWasSpeedWatch.Reset();
+        }
+
+        private void ObserveNoWasCourse(double course)
+        {
+            if (!noWasYawFeedback.BiasReady || !IsNoWasFresh(noWasFixWatch) || !IsNoWasFresh(noWasSpeedWatch)
+                || noWasSpeedKmh < NoWasSteering.MinimumSpeedKmh || !HasNoWasForwardMotion())
+            {
+                noWasCourseCheck.ResetWindow();
+                return;
+            }
+            if (course == float.MaxValue) return; // no new course in this packet
+            noWasCourseCheck.Observe(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency,
+                course, noWasYawFeedback.FilteredRate);
+        }
+
+        private void ObserveNoWasGuidance(bool hasTrack, double angleDegrees)
+        {
+            if (hasTrack && !mc.isOutOfBounds && !vehicle.isInFreeDriveMode
+                && (!isBtnAutoSteerOn || p_254.pgn[p_254.status] == 1))
+            {
+                noWasTargetAngle = angleDegrees;
+                noWasGuidanceWatch.Restart();
+            }
+            else noWasGuidanceWatch.Reset();
+        }
+
+        private void ConfirmNoWasForwardReference()
+        {
+            noWasForwardReference = noWasDirectionResetRequested && IsNoWasFresh(brickImuWatch)
+                && IsNoWasFresh(noWasFixWatch) && IsNoWasFresh(noWasSpeedWatch) && !timerSim.Enabled;
+            noWasDirectionResetRequested = false;
+        }
+
+        private bool HasNoWasForwardMotion() =>
+            (headingFromSource == "Dual" || noWasForwardReference) && !isReverse && !isChangingDirection
+            && noWasDirectionWatch.IsRunning && noWasDirectionWatch.ElapsedMilliseconds <= 1500;
+
+        private string GetNoWasInterlock()
+        {
+            if (noWasConnecting) return "Povezivanje uređaja.";
+            if (noWasConnectionError != null) return noWasConnectionError;
+            if (noWasOutputError != null) return noWasOutputError;
+            if (noWasMotor?.CanArmOutput != true)
+            {
+                string error = noWasMotor?.MotorError;
+                return string.IsNullOrEmpty(error) ? "Phidgets motor nije dostupan." : error;
+            }
+            if (noWasMotor?.EncoderConnected != true)
+            {
+                string error = noWasMotor?.EncoderError;
+                return string.IsNullOrEmpty(error) ? "Phidgets enkoder nije dostupan." : error;
+            }
+            if (!Settings.Default.setAS_noWasMotorEnabled) return "Izlaz motora je isključen u podešavanjima.";
+            if (!NoWasSteering.IsFinite(actAngVel))
+            {
+                string error = noWasImu?.LastError;
+                return string.IsNullOrEmpty(error) ? "Čekam svež, kalibrisan IMU Brick žiroskop." : error;
+            }
+            if (!noWasYawFeedback.BiasReady) return "Sačekaj oko 2 s u mestu uz svež RTK FIX da se odredi nula žiroskopa.";
+            if (noWasCourseCheck.DirectionMismatch)
+                return "GPS i IMU prijavljuju suprotan smer skretanja. Proveri osu i znak žiroskopa pa sačuvaj podešavanja.";
+            if (!IsNoWasFresh(noWasFixWatch)) return "Čekam svež RTK FIX.";
+            if (!IsNoWasFresh(noWasSpeedWatch)) return "Čekam svežu GPS brzinu.";
+            if (!isJobStarted || !IsNoWasFresh(noWasGuidanceWatch) || mc.isOutOfBounds || vehicle.isInFreeDriveMode)
+                return "Izaberi važeću liniju navođenja u polju.";
+            if (!ahrs.isReverseOn || !HasNoWasForwardMotion())
+                return "Za smer Fix, dodirni traktor na mapi da resetuješ smer i vozi napred. Detekcija rikverca mora biti uključena.";
+            double minimumSpeed = Math.Max(NoWasSteering.MinimumSpeedKmh, vehicle.minSteerSpeed);
+            if (noWasSpeedKmh < minimumSpeed)
+                return $"GPS brzina {noWasSpeedKmh:F2} km/h je ispod minimuma {minimumSpeed:F1} km/h.";
+            if (noWasSpeedKmh > vehicle.maxSteerSpeed)
+                return $"GPS brzina {noWasSpeedKmh:F2} km/h je iznad maksimuma {vehicle.maxSteerSpeed:F1} km/h.";
+            if (Settings.Default.setAS_noWasGyroAxis == NoWasYawProjection.AutomaticAxis && !noWasCourseCheck.DirectionConfirmed)
+                return "Za Auto osu potvrdi smer žiroskopa kratkim ručnim skretanjem uz RTK FIX.";
+            if (!NoWasSteering.IsFinite(vehicle.VehicleConfig.Wheelbase) || vehicle.VehicleConfig.Wheelbase <= 0
+                || !NoWasSteering.IsFinite(vehicle.maxSteerAngle) || vehicle.maxSteerAngle <= 0
+                || vehicle.maxSteerAngle >= 90) return "Proveri međuosovinsko rastojanje i Max Steer Angle.";
+            return null;
+        }
+
+        private bool TryStartNoWasSteering()
+        {
+            if (timerSim.Enabled) return true;
+
+            string reason = GetNoWasInterlock();
+            if (reason == null && noWasMotor.TryArmOutput())
+            {
+                noWasLastEncoderCount = noWasMotor.EncoderCounts;
+                noWasEncoderWatch.Reset();
+                return true;
+            }
+
+            NoWasStatus = reason ?? (string.IsNullOrEmpty(noWasMotor.LastError)
+                ? "Phidgets nije spreman za uključivanje."
+                : noWasMotor.LastError);
+            Log.EventWriter("Phidgets AutoSteer not engaged: " + NoWasStatus);
+            TimedMessageBox(3500, "AutoSteer – Phidgets", NoWasStatus);
+            return false;
+        }
+
+        private void StopNoWasSteering()
+        {
+            noWasMotor?.DisarmOutput();
+            NoWasMotorCommand = 0;
+            noWasEncoderWatch.Reset();
+            noWasDiagnosticsWatch.Reset();
+            if (!isBtnAutoSteerOn || timerSim.Enabled) return;
+
+            isBtnAutoSteerOn = false;
+            btnAutoSteer.Image = trk.isAutoSnapToPivot ? Resources.AutoSteerOffSnapToPivot : Resources.AutoSteerOff;
+            if (sounds.isSteerSoundOn) sounds.sndAutoSteerOff.Play();
+        }
+
+        private void UpdateNoWasSteering(object sender, EventArgs e)
+        {
+            if (timerSim.Enabled)
+            {
+                NoWasStatus = "AOG simulator · izlaz motora je isključen.";
+                StopNoWasSteering();
+                setAngVel = actAngVel = double.NaN;
+                noWasYawFeedback.Reset();
+                noWasCourseCheck.Reset();
+                return;
+            }
+
+            noWasMotor?.RefreshEncoderPosition();
+            UpdateNoWasFeedback(out double estimatedAngle);
+            string reason = GetNoWasInterlock();
+            if (reason != null || !isBtnAutoSteerOn || noWasMotor?.OutputArmed != true)
+            {
+                NoWasStatus = reason ?? (noWasMotor.UsesManualCutoff
+                    ? "Phidgets 1065 spreman · ručni prekidač."
+                    : "Spremno. Uključi AutoSteer na glavnom ekranu.");
+                if (reason != null && isBtnAutoSteerOn) Log.EventWriter("Phidgets AutoSteer OFF: " + reason);
+                StopNoWasSteering();
+                return;
+            }
+
+            Settings profile = Settings.Default;
+            double angle = Math.Max(-vehicle.maxSteerAngle, Math.Min(vehicle.maxSteerAngle, noWasTargetAngle));
+            double error = angle - estimatedAngle;
+            double command = NoWasSteering.ComputeCommand(error, Math.Max(0.5, vehicle.deadZoneHeading * 0.01),
+                profile.setAS_Kp, profile.setAS_minSteerPWM, profile.setAS_lowSteerPWM, profile.setAS_highSteerPWM);
+
+            if (Math.Abs(estimatedAngle) >= vehicle.maxSteerAngle && Math.Sign(command) == Math.Sign(estimatedAngle))
+                command = 0;
+
+            if (!CheckNoWasEncoder(command) || !noWasMotor.TryApplyCommand(command))
+            {
+                noWasOutputError = string.IsNullOrEmpty(noWasMotor.LastError)
+                    ? "AutoSteer isključen. Nema pomeranja Phidgets enkodera. Proveri uređaj i sačuvaj podešavanja za novo povezivanje."
+                    : noWasMotor.LastError;
+                NoWasStatus = noWasOutputError;
+                Log.EventWriter("Phidgets AutoSteer OFF: " + NoWasStatus);
+                StopNoWasSteering();
+                return;
+            }
+
+            NoWasMotorCommand = noWasMotor.LastTargetVelocity;
+            mc.pwmDisplay = (byte)Math.Round(Math.Abs(NoWasMotorCommand) * 255);
+            if (!noWasDiagnosticsWatch.IsRunning || noWasDiagnosticsWatch.ElapsedMilliseconds >= 1000)
+            {
+                Log.EventWriter($"No-WAS v={noWasSpeedKmh:F2} km/h, vertical={noWasImu.VerticalAxis}, "
+                    + $"gyro={noWasYawFeedback.RawRate:F3}, zero={noWasYawFeedback.Bias:F3}, "
+                    + $"yaw={actAngVel:F3} deg/s, target={angle:F2}, estimated={estimatedAngle:F2} deg, "
+                    + $"command={command:F3}, motor={NoWasMotorCommand:F3}, encoder={noWasMotor.EncoderCounts}");
+                noWasDiagnosticsWatch.Restart();
+            }
+            NoWasStatus = noWasMotor.UsesManualCutoff
+                ? "AutoSteer aktivan · Phidgets 1065 · ručni prekidač."
+                : "AutoSteer aktivan · Phidgets / IMU Brick.";
+        }
+
+        private bool CheckNoWasEncoder(double command)
+        {
+            long count = noWasMotor.EncoderCounts;
+            if (Math.Abs(command) < 0.15)
+            {
+                noWasEncoderWatch.Reset();
+                noWasLastEncoderCount = count;
+                return true;
+            }
+
+            if (!noWasEncoderWatch.IsRunning || count != noWasLastEncoderCount)
+            {
+                noWasLastEncoderCount = count;
+                noWasEncoderWatch.Restart();
+            }
+
+            return noWasEncoderWatch.ElapsedMilliseconds <= NoWasEncoderTimeoutMs;
+        }
+
+        private void UpdateNoWasFeedback(out double angle)
+        {
+            noWasImu?.Refresh();
+            if (noWasImu != null && noWasImu.TryGetImuSample(out var sample, out bool validYaw,
+                out double heading, out double roll, out double pitch))
+            {
+                ApplyBrickImuOrientation(heading, roll, pitch);
+                if (validYaw)
+                {
+                    bool mayCalibrate = !isBtnAutoSteerOn && IsNoWasFresh(noWasFixWatch)
+                        && IsNoWasFresh(noWasSpeedWatch) && noWasSpeedKmh <= 0.2;
+                    noWasYawFeedback.Update(sample, mayCalibrate);
+                }
+                else
+                {
+                    noWasYawFeedback.Reset();
+                    noWasCourseCheck.ResetWindow();
                 }
             }
-
-            if (!isBtnAutoSteerOn)
+            else
             {
-                cereaNoWasLastAogAutoSteerOn = false;
-                cereaPhidgetsMotor.Stop();
-                if (cereaNoWasController.IsRunning)
-                {
-                    cereaNoWasController.Stop();
-                    SetCereaStartButton(false);
-                    UpdateCereaNoWasStatus("AOG AutoSteer OFF. Motor=0. " + BuildCereaDiagText(""));
-                }
-                return;
+                noWasYawFeedback.Reset();
+                noWasCourseCheck.ResetWindow();
+                if (noWasDirectImuConfigured) ReleaseBrickImu();
             }
 
-            if (cereaNoWasOptions != null && cereaNoWasOptions.AutoStartWithAogAutoSteer && !cereaNoWasLastAogAutoSteerOn)
-            {
-                cereaNoWasLastAogAutoSteerOn = true;
-                if (cereaNoWasOptions.AutoArm && !cereaNoWasController.IsArmed)
-                {
-                    cereaNoWasController.Arm();
-                }
-                StartCereaNoWasIfSafe("AUTO START");
-            }
+            actAngVel = noWasYawFeedback.FilteredRate;
+            if (!NoWasSteering.TryEstimateAngle(noWasSpeedKmh, vehicle.VehicleConfig.Wheelbase, actAngVel, out angle)
+                || !noWasYawFeedback.BiasReady || !IsNoWasFresh(noWasFixWatch)
+                || !IsNoWasFresh(noWasSpeedWatch) || !HasNoWasForwardMotion()) angle = 0;
 
-            if (!cereaNoWasController.IsRunning)
-            {
-                return;
-            }
+            setAngVel = NoWasSteering.IsFinite(vehicle.VehicleConfig.Wheelbase) && vehicle.VehicleConfig.Wheelbase > 0
+                && IsNoWasFresh(noWasFixWatch) && IsNoWasFresh(noWasSpeedWatch) && IsNoWasFresh(noWasGuidanceWatch)
+                ? NoWasSteering.RequiredYawRate(noWasSpeedKmh, vehicle.VehicleConfig.Wheelbase, noWasTargetAngle)
+                : double.NaN;
 
-            var input = new CereaStyleNoWasInput
-            {
-                GpsValid = pn != null && pn.fixQuality > 0,
-                RtkFixed = pn != null && pn.fixQuality == 4,
-                AbLineValid = ABLine != null && ABLine.isABValid,
-                GpsAgeMilliseconds = pn == null ? 9999 : (int)Math.Max(0.0, pn.age * 1000.0),
-                SpeedKph = avgSpeed,
-                CrossTrackErrorMeters = ABLine == null ? 0.0 : ABLine.distanceFromCurrentLinePivot,
-                HeadingErrorDegrees = vehicle == null ? 0.0 : vehicle.modeActualHeadingError,
-                EncoderCounts = cereaPhidgetsMotor.EncoderCounts,
-                NowUtc = DateTime.UtcNow
-            };
-
-            var output = cereaNoWasController.Update(input);
-            cereaPhidgetsMotor.ApplyCommand(output.MotorCommand);
-
-            if (output.SafetyState == CereaStyleSafetyState.Fault)
-            {
-                SetCereaStartButton(false);
-            }
-
-            if (cereaNoWasController.IsRunning || output.SafetyState == CereaStyleSafetyState.Fault)
-            {
-                UpdateCereaNoWasStatus(
-                    "state=" + output.SafetyState +
-                    " fix=" + (pn == null ? 0 : pn.fixQuality) +
-                    " spd=" + avgSpeed.ToString("0.0") +
-                    " xte=" + input.CrossTrackErrorMeters.ToString("0.00") +
-                    " hdgErr=" + input.HeadingErrorDegrees.ToString("0.0") +
-                    " enc=" + output.EncoderCounts +
-                    " cmd=" + output.MotorCommand.ToString("0.000") +
-                    " vel=" + cereaPhidgetsMotor.LastTargetVelocity.ToString("0.000") +
-                    (string.IsNullOrWhiteSpace(output.Fault) ? string.Empty : " fault=" + output.Fault));
-            }
+            mc.actualSteerAngleDegrees = angle;
+            mc.actualSteerAngleChart = (short)Math.Round(angle * 100);
+            mc.pwmDisplay = 0;
+            if (noWasMotor?.CanArmOutput == true && noWasMotor.EncoderConnected && NoWasSteering.IsFinite(actAngVel)
+                && noWasYawFeedback.BiasReady && !noWasCourseCheck.DirectionMismatch)
+                steerModuleConnectedCounter = 0;
         }
 
-        private void SetCereaStartButton(bool running)
-        {
-            if (cereaStartStopButton != null)
-            {
-                cereaStartStopButton.Text = running ? "STOP" : "START";
-            }
-        }
-
-        private void HardStopCereaNoWas(string message)
-        {
-            if (!cereaNoWasEnabled) return;
-            try { cereaNoWasController?.Disarm(); } catch { }
-            try { cereaPhidgetsMotor?.Stop(); } catch { }
-            SetCereaStartButton(false);
-            cereaNoWasLastAogAutoSteerOn = false;
-            UpdateCereaNoWasStatus(message + " " + BuildCereaDiagText(""));
-        }
-
-        private void UpdateCereaNoWasStatus(string text)
-        {
-            if (cereaStatusLabel != null)
-            {
-                cereaStatusLabel.Text = "Cerea No-WAS: " + text;
-            }
-        }
-
-        private void SafeStopCereaStyleNoWasMode()
-        {
-            if (!cereaNoWasEnabled || cereaNoWasDisposed) return;
-            cereaNoWasDisposed = true;
-            try { cereaNoWasTimer?.Stop(); } catch { }
-            try { cereaNoWasTimer?.Dispose(); } catch { }
-            try { cereaNoWasController?.Disarm(); } catch { }
-            try { cereaPhidgetsMotor?.Stop(); } catch { }
-            try { cereaPhidgetsMotor?.Dispose(); } catch { }
-            try { cereaImu?.Dispose(); } catch { }
-            SetCereaStartButton(false);
-        }
+        private static bool IsNoWasFresh(Stopwatch watch) =>
+            watch.IsRunning && watch.ElapsedMilliseconds <= NoWasPacketTimeoutMs;
     }
 }

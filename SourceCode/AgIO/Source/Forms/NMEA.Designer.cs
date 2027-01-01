@@ -475,23 +475,32 @@ namespace AgIO
             #endregion VTG Message
 
 
-            if (!string.IsNullOrEmpty(words[7]))
-            {
-                //kph for speed
-                float.TryParse(words[7], NumberStyles.Float, CultureInfo.InvariantCulture, out speed);
-                speedData = speed;
-            }
-            else
-            {
-                speed = speedData = 0;
-            }
+            // VTG mode N declares the sentence invalid.
+            if (words.Length > 9 && words[9] == "N")
+                return;
 
-            if (!string.IsNullOrEmpty(words[1]))
+            if ((words.Length > 8 && words[8] == "K" && TryParseVtgSpeed(words[7], 1.0, out float speedKmh)) ||
+                (words[6] == "N" && TryParseVtgSpeed(words[5], 1.852, out speedKmh)))
+                speed = speedData = speedKmh;
+
+            if (float.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float course)
+                && course >= 0 && course <= 360)
             {
                 //True heading
-                float.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out headingTrue);
-                headingTrueData = headingTrue;
+                headingTrue = headingTrueData = course;
             }
+        }
+
+        private static bool TryParseVtgSpeed(string value, double kmhPerUnit, out float speedKmh)
+        {
+            speedKmh = float.MaxValue;
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double reportedSpeed) ||
+                !(reportedSpeed >= 0))
+                return false;
+
+            speedKmh = (float)(reportedSpeed * kmhPerUnit);
+            // The packet writer also uses float.MaxValue to mean no new speed.
+            return speedKmh < float.MaxValue;
         }
 
         private void ParseAVR()

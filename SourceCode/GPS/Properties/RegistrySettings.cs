@@ -1,4 +1,4 @@
-﻿using AgLibrary.Logging;
+using AgLibrary.Logging;
 using AgOpenGPS.Forms;
 using Microsoft.Win32;
 using System;
@@ -30,7 +30,7 @@ namespace AgOpenGPS
             try
             {
                 //opening the subkey
-                RegistryKey regKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS");
+                RegistryKey regKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS-Bez-WAS");
 
                 if (regKey.GetValue(RegKeys.workingDirectory) == null || regKey.GetValue(RegKeys.workingDirectory).ToString() == "")
                 {
@@ -78,7 +78,7 @@ namespace AgOpenGPS
             try
             {
                 //adding or editing "Language" subkey to the "SOFTWARE" subkey  
-                RegistryKey key = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS");
+                RegistryKey key = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\AgOpenGPS-Bez-WAS");
 
                 if (name == RegKeys.vehicleFileName)
                     vehicleFileName = value;
@@ -108,7 +108,7 @@ namespace AgOpenGPS
         {
             try
             {
-                Registry.CurrentUser.DeleteSubKeyTree(@"SOFTWARE\AgOpenGPS");
+                Registry.CurrentUser.DeleteSubKeyTree(@"SOFTWARE\AgOpenGPS-Bez-WAS");
 
                 Log.EventWriter("Registry -> Resetting Registry SubKey Tree and Full Default Reset");
             }
@@ -135,11 +135,11 @@ namespace AgOpenGPS
             {
                 if (workingDirectory == defaultString)
                 {
-                    baseDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AgOpenGPS");
+                    baseDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AgOpenGPS-Bez-WAS");
                 }
                 else //user set to other
                 {
-                    baseDirectory = Path.Combine(workingDirectory, "AgOpenGPS");
+                    baseDirectory = Path.Combine(workingDirectory, "AgOpenGPS-Bez-WAS");
                 }
             }
             catch (Exception ex)

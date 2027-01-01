@@ -316,6 +316,7 @@ namespace AgOpenGPS
 
                                 isFirstHeadingSet = true;
                                 hasBeenFirstHeadingSet = true;
+                                ConfirmNoWasForwardReference();
                                 TimedMessageBox(2000, "Direction Reset", "Forward is Set");
                                 Log.EventWriter("Forward Is Set");
 
@@ -388,6 +389,7 @@ namespace AgOpenGPS
 
                             if (ahrs.isReverseOn)
                             {
+                                noWasDirectionWatch.Restart();
                                 ////what is angle between the last valid heading before stopping and one just now
                                 delta = Math.Abs(Math.PI - Math.Abs(Math.Abs(newGPSHeading - imuCorrected) - Math.PI));
 
@@ -745,6 +747,7 @@ namespace AgOpenGPS
 
                             //are we going backwards
                             isReverse = (delta > 2);
+                            noWasDirectionWatch.Restart();
 
                             //save for next meter check
                             lastReverseFix = pn.fix;
@@ -851,6 +854,8 @@ namespace AgOpenGPS
 
             //if the whole path driving driving process is green
             if (recPath.isDrivingRecordedPath) recPath.UpdatePosition();
+
+            bool hasNoWasTrack = Math.Abs((int)guidanceLineDistanceOff) < 29000;
 
             // If Drive button off - normal autosteer 
             if (!vehicle.isInFreeDriveMode)
@@ -1125,6 +1130,8 @@ namespace AgOpenGPS
             }
 
             #endregion
+
+            ObserveNoWasGuidance(hasNoWasTrack, guidanceLineSteerAngle * 0.01);
 
             if (isJobStarted)
             {

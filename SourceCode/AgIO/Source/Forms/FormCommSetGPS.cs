@@ -15,6 +15,7 @@ namespace AgIO
             //get copy of the calling main form
             mf = callingForm as FormLoop;
             InitializeComponent();
+            AddDeviceChecks();
         }
 
         private void FormCommSet_Load(object sender, EventArgs e)
@@ -90,42 +91,10 @@ namespace AgIO
             labelRtcmBaud.Text = mf.spRtcm.BaudRate.ToString();
             labelRtcmPort.Text = mf.spRtcm.PortName.ToString();
 
-            if (mf.spIMU.IsOpen)
-            {
-                cboxIMU.Enabled = false;
-                btnCloseIMU.Enabled = true;
-                btnOpenIMU.Enabled = false;
-            }
-            else
-            {
-                cboxIMU.Enabled = true;
-                btnCloseIMU.Enabled = false;
-                btnOpenIMU.Enabled = true;
-            }
+            RefreshImuChoices();
+            UpdateImuControls();
 
-            //load the port box with valid port names
-            cboxIMU.Items.Clear();
-            foreach (string s in System.IO.Ports.SerialPort.GetPortNames())
-            {
-                cboxIMU.Items.Add(s);
-            }
-
-            lblCurrentIMU.Text = mf.spIMU.PortName;
-
-            if (mf.spSteerModule.IsOpen)
-            {
-                cboxSteerModulePort.Enabled = false;
-                btnCloseSerialSteerModule.Enabled = true;
-                btnOpenSerialSteerModule.Enabled = false;
-            }
-            else
-            {
-                cboxSteerModulePort.Enabled = true;
-                btnCloseSerialSteerModule.Enabled = false;
-                btnOpenSerialSteerModule.Enabled = true;
-            }
-
-            //check if AutoSteer port is open or closed and set buttons accordingly
+            //check if Machine port is open or closed and set buttons accordingly
             if (mf.spMachineModule.IsOpen)
             {
                 cboxMachineModulePort.Enabled = false;
@@ -153,17 +122,14 @@ namespace AgIO
             //}
 
             //load the port box with valid port names
-            cboxSteerModulePort.Items.Clear();
             cboxMachineModulePort.Items.Clear();
             //cboxModule3Port.Items.Clear();
             foreach (string s in System.IO.Ports.SerialPort.GetPortNames())
             {
-                cboxSteerModulePort.Items.Add(s);
                 cboxMachineModulePort.Items.Add(s);
                 //cboxModule3Port.Items.Add(s);
             }
 
-            lblCurrentSteerModulePort.Text = mf.spSteerModule.PortName;
             lblCurrentMachineModulePort.Text = mf.spMachineModule.PortName;
             //lblCurrentModule3Port.Text = mf.spModule3.PortName;
         }
@@ -365,9 +331,9 @@ namespace AgIO
             //GPS phrase
             textBoxRcv.Text = mf.recvGPSSentence;
             textBoxRcv2.Text = mf.recvGPS2Sentence;
-            lblSteer.Text = mf.spSteerModule.PortName;
             lblGPS.Text = mf.spGPS.PortName;
-            lblIMU.Text = mf.spIMU.PortName;
+            lblIMU.Text = mf.BrickImuSelected ? "Brick" : mf.spIMU.PortName;
+            UpdateImuControls();
             lblMachine.Text = mf.spMachineModule.PortName;
 
             lblFromGPS.Text = mf.traffic.cntrGPSIn == 0 ? "--" : (mf.traffic.cntrGPSIn).ToString();
@@ -383,8 +349,6 @@ namespace AgIO
             cboxPort.Items.Clear();
             cboxRtcmPort.Items.Clear();
             cboxPort2.Items.Clear();
-            cboxIMU.Items.Clear();
-            cboxSteerModulePort.Items.Clear();
             cboxMachineModulePort.Items.Clear();
             cboxModule3Port.Items.Clear();
 
@@ -392,96 +356,65 @@ namespace AgIO
             {
                 cboxPort.Items.Add(s);
                 cboxPort2.Items.Add(s);
-                cboxIMU.Items.Add(s);
                 cboxRtcmPort.Items.Add(s);
-                cboxSteerModulePort.Items.Add(s);
                 cboxMachineModulePort.Items.Add(s);
                 cboxModule3Port.Items.Add(s);
             }
+            RefreshImuChoices();
+            ScanPhidgets(sender, e);
+        }
+
+        private void RefreshImuChoices()
+        {
+            string selection = mf.BrickImuSelected ? FormLoop.BrickImuName
+                : cboxIMU.SelectedItem as string ?? FormLoop.portNameIMU;
+            cboxIMU.Items.Clear();
+            cboxIMU.Items.Add(FormLoop.BrickImuName);
+            cboxIMU.Items.AddRange(System.IO.Ports.SerialPort.GetPortNames());
+            cboxIMU.DropDownWidth = 235;
+            cboxIMU.SelectedIndex = cboxIMU.Items.IndexOf(selection);
+        }
+
+        private void UpdateImuControls()
+        {
+            bool connected = mf.BrickImuSelected || mf.spIMU.IsOpen;
+            cboxIMU.Enabled = !connected;
+            btnCloseIMU.Enabled = connected;
+            btnOpenIMU.Enabled = !connected && cboxIMU.SelectedIndex >= 0;
+            lblCurrentIMU.Text = mf.BrickImuSelected ? "Brick 2.0" : mf.spIMU.PortName;
+            if (mf.BrickImuStatus.Length > 0)
+                lblBrickCheck.Text = mf.BrickImuStatus;
         }
 
         private void btnOpenIMU_Click(object sender, EventArgs e)
         {
-            mf.OpenIMUPort();
-            if (mf.spIMU.IsOpen)
-            {
-                cboxIMU.Enabled = false;
-                btnCloseIMU.Enabled = true;
-                btnOpenIMU.Enabled = false;
-                lblCurrentIMU.Text = mf.spIMU.PortName;
-            }
+            if (Equals(cboxIMU.SelectedItem, FormLoop.BrickImuName))
+                mf.StartBrickImu();
             else
-            {
-                cboxIMU.Enabled = true;
-                btnCloseIMU.Enabled = false;
-                btnOpenIMU.Enabled = true;
-            }
+                mf.OpenIMUPort();
+            UpdateImuControls();
         }
 
         private void btnCloseIMU_Click(object sender, EventArgs e)
         {
-            mf.CloseIMUPort();
-            if (mf.spIMU.IsOpen)
+            if (mf.BrickImuSelected)
             {
-                cboxIMU.Enabled = false;
-                btnCloseIMU.Enabled = true;
-                btnOpenIMU.Enabled = false;
+                mf.StopBrickImu();
+                lblBrickCheck.Text = "Auto detect";
             }
             else
-            {
-                cboxIMU.Enabled = true;
-                btnCloseIMU.Enabled = false;
-                btnOpenIMU.Enabled = true;
-            }
+                mf.CloseIMUPort();
+            UpdateImuControls();
         }
 
         private void cboxIMU_SelectedIndexChanged(object sender, EventArgs e)
         {
-            mf.spIMU.PortName = cboxIMU.Text;
-            FormLoop.portNameIMU = cboxIMU.Text;
-            lblCurrentIMU.Text = cboxIMU.Text;
-        }
-
-        private void btnOpenSerialSteerModule_Click(object sender, EventArgs e)
-        {
-            mf.OpenSteerModulePort();
-            if (mf.spSteerModule.IsOpen)
+            if (!mf.spIMU.IsOpen && cboxIMU.SelectedItem is string port && port != FormLoop.BrickImuName)
             {
-                cboxSteerModulePort.Enabled = false;
-                btnCloseSerialSteerModule.Enabled = true;
-                btnOpenSerialSteerModule.Enabled = false;
-                lblCurrentSteerModulePort.Text = mf.spSteerModule.PortName;
+                mf.spIMU.PortName = port;
+                FormLoop.portNameIMU = port;
             }
-            else
-            {
-                cboxSteerModulePort.Enabled = true;
-                btnCloseSerialSteerModule.Enabled = false;
-                btnOpenSerialSteerModule.Enabled = true;
-            }
-        }
-
-        private void btnCloseSerialSteerModule_Click(object sender, EventArgs e)
-        {
-            mf.CloseSteerModulePort();
-            if (mf.spSteerModule.IsOpen)
-            {
-                cboxSteerModulePort.Enabled = false;
-                btnCloseSerialSteerModule.Enabled = true;
-                btnOpenSerialSteerModule.Enabled = false;
-            }
-            else
-            {
-                cboxSteerModulePort.Enabled = true;
-                btnCloseSerialSteerModule.Enabled = false;
-                btnOpenSerialSteerModule.Enabled = true;
-            }
-        }
-
-        private void cboxSteerModule_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            mf.spSteerModule.PortName = cboxSteerModulePort.Text;
-            FormLoop.portNameSteerModule = cboxSteerModulePort.Text;
-            lblCurrentSteerModulePort.Text = cboxSteerModulePort.Text;
+            UpdateImuControls();
         }
 
         private void cboxMachineModulePort_SelectedIndexChanged(object sender, EventArgs e)

@@ -132,10 +132,12 @@ namespace AgOpenGPS.Forms.Profiles
 
         private void CreateNewEmptyProfile(string profileName)
         {
+            Application.OpenForms["FormSteer"]?.Close();
             RegistrySettings.Save(RegKeys.vehicleFileName, profileName);
 
             Settings.Default.Reset();
             Settings.Default.Save();
+            _formGPS.ReloadNoWasDeviceSettings();
 
             Log.EventWriter($"New profile created: {profileName}.xml");
 
@@ -152,16 +154,20 @@ namespace AgOpenGPS.Forms.Profiles
 
         private void CreateNewProfileFromCurrent(string profileName)
         {
+            Application.OpenForms["FormSteer"]?.Close();
             RegistrySettings.Save(RegKeys.vehicleFileName, profileName);
 
             Settings.Default.Save();
+            _formGPS.ReloadNoWasDeviceSettings();
         }
 
         private void CreateNewProfileFromExisting(string profileName, string existingProfileName)
         {
+            Application.OpenForms["FormSteer"]?.Close();
             RegistrySettings.Save(RegKeys.vehicleFileName, existingProfileName);
 
             var result = Settings.Default.Load();
+            _formGPS.ReloadNoWasDeviceSettings();
             if (result != LoadResult.Ok)
             {
                 Log.EventWriter($"Error loading profile {existingProfileName}.xml ({result})");
